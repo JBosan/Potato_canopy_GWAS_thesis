@@ -871,7 +871,7 @@ p1 <- as.data.frame(final_dapc[["posterior"]]) %>% #membership probabilities
   pivot_longer(cols = 2:5,
                names_to = "Cluster") %>%
   
-  #set cluster as factor and specify order to plot, cluster 1 at bottom
+  #set plot ordering, cluster 1 at top of stacked bars, cultivars ordered by assigned cluster and membership probability
   mutate(cluster = factor(Cluster, levels = c("1", "2", "3", "4")), ID = factor(ID, levels = id_order)) %>%
   
   #plot stacked bar chart
