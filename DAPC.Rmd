@@ -844,6 +844,24 @@ not go in the final results but may still be useful for the supplementary
 material.
 
 ```{r, eval=FALSE}
+### CREATE ORDERING OF CULTIVARS FOR PLOTTING ##########
+id_order <- as.data.frame(final_dapc[["posterior"]]) %>%
+  
+  #convert rownames to ID col
+  rownames_to_column("ID") %>%
+  
+  mutate(AssignedCluster = apply(select(., -ID), 1, which.max), #assign each cultivar to cluster with highest posterior probability 
+         MaxProb = apply(select(., -ID), 1, max)) %>% #record max posterior probability for each cultivar - cluster pair
+  
+  #arrange cultivars by... 
+  #1. assigned cluster (1, then 2, then 3, then 4) 
+  #2. descending posterior probability within each cluster
+  arrange(AssignedCluster, desc(MaxProb)) %>% 
+  
+  #extract ordered cultivars IDs for plotting
+  pull(ID)
+
+### PLOT MEMBERSHIP PROBABILITY GRAPH
 p1 <- as.data.frame(final_dapc[["posterior"]]) %>% #membership probabilities
   
   #convert rownames to ID col
@@ -854,7 +872,7 @@ p1 <- as.data.frame(final_dapc[["posterior"]]) %>% #membership probabilities
                names_to = "Cluster") %>%
   
   #set cluster as factor and specify order to plot, cluster 1 at bottom
-  mutate(cluster = factor(Cluster, levels = c("1", "2", "3", "4"))) %>%
+  mutate(cluster = factor(Cluster, levels = c("1", "2", "3", "4")), ID = factor(ID, levels = id_order)) %>%
   
   #plot stacked bar chart
   ggplot(mapping = aes(x = ID, y = value, fill = Cluster)) +
@@ -878,29 +896,22 @@ p1 <- as.data.frame(final_dapc[["posterior"]]) %>% #membership probabilities
 ggsave(filename = "DAPC_output/cluster_membership_graph_cultivar_names.pdf", p1, width = 40, height = 20)
 ```
 
-Will also create a plot with just numeric ID for labels which is clearer for 
-presentation of final results.
+Will also create a plot without cultivar names which is clearer for presentation of final results.
 
 ```{r, eval=FALSE}
-#create reduced list of cultivars
-reduced_cultivars <- genlight@ind.names[seq(1,282,40)]
-
 #edit original plot
 p2 <- 
   
   p1 +
   
-  #reduce the number of labels + change to numeric ID
-  scale_x_discrete(breaks = reduced_cultivars, labels = seq(1,282,40))+ 
-  
-  xlab("Cultivar ID")+
+  xlab("Cultivar")+
   
   theme(
-    axis.text.x = element_text(size = 40, angle=0), #back to horizontal labels,
-    axis.title.x = element_text(size = 40), #larger x axis title
+    axis.text.x = element_blank(), #remove cultivar names as labels for clarity
+    axis.title.x = element_text(size = 40) #larger x axis title
     )
 
-ggsave(filename = "DAPC_output/cluster_membership_graph_numeric_IDs.pdf", p2, width = 30, height = 10)
+ggsave(filename = "DAPC_output/cluster_membership_graph_no_cultivar_names.pdf", p2, width = 30, height = 10)
 ```
 
 We can also plot a graph of the most likely cluster for each individual in the dataset.
@@ -918,21 +929,26 @@ p3 <- as.data.frame(final_dapc[["posterior"]]) %>% #membership probabilities
   
   #convert rownames to ID col
   rownames_to_column(var = "ID") %>% 
+
+  #order clusters i.e. 1, then 2, then 3, then 4 with each cluster ordered by membership probability
+  arrange(as.numeric(Cluster), desc(max_prob)) %>%
+  
+  #ensure order is maintained for plotting
+  mutate(ID = factor(ID, levels = ID)) %>%
   
   #plotted bar chart
   ggplot(mapping = aes(x = ID, y = max_prob, fill = Cluster)) +
   geom_col(position = "dodge")+
   scale_fill_manual(breaks = c("1", "2", "3", "4"), #numerical for legend
                     values = c("#D81B60", "#1E88E5", "#FFC107", "#004D40"))+  #custom colours
-  scale_x_discrete(breaks = reduced_cultivars, labels = seq(1,282,40))+ #adjust x-axis breaks
   scale_y_continuous(limits = c(0,1), breaks = seq(0,1,0.25))+ #adjust y-axis breaks
   ylab("Membership Probability") +
-  xlab("Cultivar ID")+
+  xlab("Cultivar")+
   theme(
     panel.grid.major = element_blank(), #remove major grid lines
     panel.grid.minor = element_blank(), #remove minor grid lines
     axis.line = element_line(), #add lines to axes
-    axis.text.x = element_text(size = 40), #larger x axis text
+    axis.text.x = element_blank(), #remove cultivar IDs a labels for clarity
     axis.title.x = element_text(size = 40), #larger x axis title
     axis.text.y = element_text(size = 40), #larger y axis text
     axis.title.y = element_text(size = 40), #larger y axis title
