@@ -288,7 +288,34 @@ cultivar_names <- read.csv(file = "raw_data/genotype/sharma_genotype_reduced_rec
 Here we prepare the structure data for K=3 and plot a stacked bar graph to display the results.
 
 ```{r}
-#sort data into format for plotting
+### CREATE ORDERING OF CULTIVARS FOR PLOTTING ##########
+
+id_order <- clumpp_res %>%
+  
+  #rename cols
+  rename(ID = V1) %>%
+  rename(K1 = V6) %>%
+  rename(K2 = V7) %>%
+  rename(K3 = V8) %>%
+  
+  #select only STRUCTURE membership cols
+  select(K1, K2, K3) %>%
+  
+  mutate(AssignedCluster = apply(., 1, which.max), #assign each cultivar to cluster with highest posterior probability 
+         MaxProb = apply(., 1, max)) %>% #record max posterior probability for each cultivar - cluster pair
+  
+  #add cultivar names col
+  add_column(cultivar = cultivar_names, .before = 1) %>%
+  
+  #arrange cultivars by... 
+  #1. assigned cluster (1, then 2, then 3, then 4) 
+  #2. descending posterior probability within each cluster
+  arrange(AssignedCluster, desc(MaxProb)) %>% 
+  
+  #extract ordered cultivars IDs for plotting
+  pull(cultivar)
+  
+### PLOT MEMBERSHIP PROBABILITY GRAPH
 p1 <- clumpp_res %>%
   
   #rename cols
@@ -308,7 +335,7 @@ p1 <- clumpp_res %>%
                names_to = "K") %>%
   
   #set K as factor and specify order to plot, K1 at bottom
-  mutate(K = factor(K, levels = c("K3", "K2", "K1"))) %>%
+  mutate(K = factor(K, levels = c("K3", "K2", "K1")), cultivar = factor(cultivar, levels = id_order)) %>%
   
   #plot stacked bar chart
   ggplot(mapping = aes(x = cultivar, y = value, fill = K)) +
@@ -332,28 +359,22 @@ p1 <- clumpp_res %>%
 ggsave(filename = "STRUCTURE/final_results/bestK/K3_graph_cultivar_names.pdf", p1, width = 40, height = 20)
 ```
 
-Will also create a plot with just numeric ID for labels which is clearer for presentation of final results.
+Will also create a plot without cultivar names for labels which is clearer for presentation of final results.
 
 ```{r}
-#create reduced list of cultivars
-reduced_cultivars <- cultivar_names[seq(1,282,40)]
-
 #edit original plot
 p2 <- 
   
   p1 +
   
-  #reduce the number of labels + change to numeric ID
-  scale_x_discrete(breaks = reduced_cultivars, labels = seq(1,282,40))+ 
-  
-  xlab("Cultivar ID")+
+  xlab("Cultivar")+
   
   theme(
-    axis.text.x = element_text(size = 40, angle=0), #back to horizontal labels,
-    axis.title.x = element_text(size = 40), #larger x axis title
+    axis.text.x = element_blank(), #remove cultivar names for clarity
+    axis.title.x = element_text(size = 40) #larger x axis title
     )
 
-ggsave(filename = "STRUCTURE/final_results/bestK/K3_graph_numeric_ID.pdf", p2, width = 30, height = 10)
+ggsave(filename = "STRUCTURE/final_results/bestK/K3_graph_no_cultivar_names.pdf", p2, width = 30, height = 10)
 ```
 
 We can also plot a graph of the most likely cluster for each individual in the dataset.
@@ -377,22 +398,28 @@ p3 <- clumpp_res %>%
   ) %>%
   ungroup() %>% # Ungroup to avoid issues with grouped data
   
-  add_column(ID = seq(1,282,1), .before = "K1") %>%
+  #add cultivar name column
+  add_column(cultivar = cultivar_names, .before = "K1") %>%
+
+  # order clusters K1 -> K2 -> K3 and by decreasing membership probability
+  arrange(as.numeric(sub("K", "", K)), desc(max_prob)) %>%
+  
+  # preserve ordering for plotting
+  mutate(cultivar = factor(cultivar, levels = cultivar)) %>%
   
   #plotted stacked bar chart
-  ggplot(mapping = aes(x = ID, y = max_prob, fill = K)) +
+  ggplot(mapping = aes(x = cultivar, y = max_prob, fill = K)) +
   geom_col(position = "dodge")+
   scale_fill_manual(breaks = c("K1", "K2", "K3"), #alphabetical for legend
                     values = c("#D81B60", "#1E88E5", "#FFC107"))+  #custom colours
-  scale_x_continuous(breaks = seq(1,282,40))+ #adjust x-axis breaks
   scale_y_continuous(limits = c(0,1), breaks = seq(0,1,0.25))+ #adjust y-axis breaks
   ylab("Membership Probability") +
-  xlab("Cultivar ID")+
+  xlab("Cultivar")+
   theme(
     panel.grid.major = element_blank(), #remove major grid lines
     panel.grid.minor = element_blank(), #remove minor grid lines
     axis.line = element_line(), #add lines to axes
-    axis.text.x = element_text(size = 40), #larger x axis text
+    axis.text.x = element_blank(), #remove x axis text for clarity
     axis.title.x = element_text(size = 40), #larger x axis title
     axis.text.y = element_text(size = 40), #larger y axis text
     axis.title.y = element_text(size = 40), #larger y axis title
@@ -407,7 +434,7 @@ ggsave(filename = "STRUCTURE/final_results/bestK/K3_graph_most_likely_K.pdf", p3
 We can check how many individuals belong to each cluster as below.
 
 ```{r}
-cluster_assignments <- clumpp_res %>%
+cluster_summary <- clumpp_res %>%
   
   #rename cols
   rename(K1 = V6) %>%
@@ -435,13 +462,34 @@ cluster_assignments <- clumpp_res %>%
   #count percent of individuals assigned to each K
   mutate(percent = round(n/sum(n)*100, 1)) 
   
-knitr::kable(cluster_assignments)
-  
-write.csv(cluster_assignments, 
-          file = "STRUCTURE/final_results/bestK/K3_cluster_assignments.csv",
+write.csv(cluster_summary, 
+          file = "STRUCTURE/final_results/bestK/K3_cluster_summary.csv",
           row.names = FALSE)
 ```
+We shall also save the membership probabilities, including the max value and most likely cluster, for all
+cultivars to allow subsequent comparison with DAPC results.
 
+```{r}
+K3_cultivar_cluster_assignments <- clumpp_res %>%
+  
+  #rename cols
+  rename(K1 = V6) %>%
+  rename(K2 = V7) %>%
+  rename(K3 = V8) %>%
+  
+  #select required cols
+  select(K1, K2, K3) %>%
+  
+  mutate(AssignedCluster = apply(., 1, which.max), #assign each cultivar to cluster with highest posterior probability 
+         MaxProb = apply(., 1, max)) %>% #record max posterior probability for each cultivar - cluster pair
+  
+  #add cultivar names col
+  add_column(cultivar = cultivar_names, .before = 1)
+  
+write.csv(K3_cultivar_cluster_assignments, 
+          file = "STRUCTURE/final_results/bestK/K3_cultivar_cluster_assignments.csv",
+          row.names = FALSE)
+```
 
 # References
 
