@@ -13,6 +13,9 @@ Associated code and data for GWAS analysis of potato canopy traits and yield. No
 #### DAPC
 [DAPC.Rmd](https://github.com/JBosan/Potato_canopy_GWAS_thesis/blob/main/DAPC.Rmd) and [/DAPC_output](https://github.com/JBosan/Potato_canopy_GWAS_thesis/tree/main/DAPC_output) provide the code used to for Discriminant Analysis of Principal Components run using [adegenet v2.1.7](https://github.com/thibautjombart/adegenet) in R and the output of this analysis, respectively.
 
+#### DAPC STRUCTURE COMPARISON
+[DAPC_STRUCTURE_comparison.Rmd](https://github.com/JBosan/Potato_canopy_GWAS_thesis/blob/main/DAPC_STRUCTURE_comparison.Rmd) and [/DAPC_STRUCTURE_comparison_output](https://github.com/JBosan/Potato_canopy_GWAS_thesis/tree/main/DAPC_STRUCTURE_comparison_output) provided the code used to compare the cluster assignments for DAPC versus those for STRUCTURE along with the output of this analysis, respectively.
+
 #### GWASpoly
 [GWAS_poly.Rmd](https://github.com/JBosan/Potato_canopy_GWAS_thesis/blob/main/GWAS_poly.Rmd) and [/GWAS_poly_output](https://github.com/JBosan/Potato_canopy_GWAS_thesis/tree/main/GWAS_poly_output) provide the code used for GWAS analysis of baseline BLUEs using [GWASpoly v2.13](https://github.com/jendelman/GWASpoly) and output of this analysis, respectively.
 
