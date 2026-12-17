@@ -1,0 +1,218 @@
+---
+title: "DAPC_STRUCTURE_comparison"
+author: "Jack"
+date: "2026-12-10"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Load packages
+
+```{r}
+library(tidyverse)
+library(pheatmap) #for heatmap
+library(ggalluvial) #for alluvial plot
+library(ggtext) #for colour coding text labels
+```
+
+# Load data
+
+Here we load the membership probabilities for each cultivar obtained from DAPC and STRUCTURE.
+
+For STRUCTURE data is already correctly formatted.
+
+```{r}
+structure <- read.csv(file = "STRUCTURE/final_results/bestK/K3_cultivar_cluster_assignments.csv")
+```
+
+For DAPC we need to prep data for analysis.
+
+```{r}
+dapc <- read.csv(file = "DAPC_output/DAPC_membership_probabilities.csv") %>%
+  
+  #rename cols
+  rename(cluster_1 = X1) %>%
+  rename(cluster_2 = X2) %>%
+  rename(cluster_3 = X3) %>%
+  rename(cluster_4 = X4) %>%
+  
+  #some cultivar names have apostrophes to remove to avoid mismatches with STRUCTURE data
+  mutate(ID = gsub("'", "", ID)) %>%
+  
+  #assign cluster and record max membership probability
+  mutate(AssignedCluster = apply(select(., -ID), 1, which.max), #assign each cultivar to cluster with highest posterior probability 
+         MaxProb = apply(select(., -ID), 1, max)) #record max posterior probability for each cultivar - cluster pair
+```
+
+# Compare data
+
+We shall now compare how the two methods assign cultivars to the different clusters and any overlaps between them.
+
+## Confusion matrix heatmap
+
+First we shall assess this comparison using a confusion matrix visualised with a heatmap.
+
+```{r}
+## PREP DATA #####
+
+#create summary of assigned clusters across dapc and structure
+comparison <- dapc %>%
+  select(ID, DAPC = AssignedCluster) %>% 
+  left_join(structure %>% select(cultivar, STRUCTURE = AssignedCluster),
+            by = c("ID" = "cultivar"))
+
+#create confusion matrix
+conf_mat <- table(comparison$DAPC,
+                  comparison$STRUCTURE) %>%
+  
+  #convert to df
+  as.data.frame() %>% 
+  
+  #rename cols
+  rename("DAPC" = Var1) %>% 
+  rename("STRUCTURE" = Var2) %>%
+  
+  #rename and order clusters for plotting
+  mutate(DAPC = factor(paste("Cluster", DAPC))) %>%
+  mutate(DAPC = fct_relevel(DAPC, "Cluster 4", "Cluster 3", "Cluster 2", "Cluster 1")) %>% #do reverse order so 1-4 top to bottom
+  mutate(STRUCTURE = factor(paste0("K", STRUCTURE), levels = c("K1", "K2", "K3")))
+
+#plot confusion matrix
+p1 <- ggplot(conf_mat, aes(x = STRUCTURE, y = DAPC, fill = Freq)) +
+  
+  geom_tile(colour = "black", linewidth = 1) +
+  
+  scale_fill_gradient(low = "white", high = "grey40") + #darker colour for higher Freq
+  
+  geom_text(aes(label = Freq), size = 12) + #label cells
+  
+  #set label colours
+  scale_y_discrete(labels = c("<span style='color:#004D40'>Cluster 4</span>",
+                              "<span style='color:#FFC107'>Cluster 3</span>",
+                              "<span style='color:#1E88E5'>Cluster 2</span>", #do reverse order so 1-4 top to bottom
+                              "<span style='color:#D81B60'>Cluster 1</span>")) + 
+  
+  #set label colours
+  scale_x_discrete(labels = c("<span style='color:#D81B60'>K1</span>",
+                              "<span style='color:#1E88E5'>K2</span>",
+                              "<span style='color:#FFC107'>K3</span>")) + 
+  
+  theme(panel.grid.major = element_blank(), #remove major grid lines
+        panel.grid.minor = element_blank(), #remove minor grid lines
+        panel.background = element_blank(), #remove background
+        axis.text.x = ggtext::element_markdown(size = 40), #larger x axis text
+        axis.title.x = element_text(size = 40), #remove x axis title for clarity
+        axis.text.y = ggtext::element_markdown(size = 40), #larger + coloured y axis text 
+        axis.title.y = element_text(size = 40), #larger y axis title
+        legend.position = "none",     #remove legend
+  )
+
+ggsave(filename = "DAPC_STRUCTURE_comparison_output/conf_mat.pdf", p1, width = 10, height = 10)
+```
+
+## Alluvial plot
+
+We shall also create an alluvial plot with strata to visualise how cultivar assignments change between DAPC
+and STRUCTURE
+
+```{r}
+## GENERATE ALLUVIAL PLOT DATA ########
+
+#generate data for alluvial plot
+flows <- comparison %>%
+  
+  #rename and order clusters for plotting
+  mutate(STRUCTURE = factor(paste0("K", STRUCTURE), levels = c("K1", "K2", "K3"))) %>% 
+  mutate(DAPC = factor(paste("Cluster", DAPC), levels = c("Cluster 1", "Cluster 2", "Cluster 3", "Cluster 4"))) %>%
+  
+  #count pairwise comparisons
+  count(STRUCTURE, DAPC)
+
+## EXTRACT STRATA DATA FOR MANUAL PLOTTING ####
+
+dapc_stratum <- ggplot_build(ggplot(flows, aes(axis1 = DAPC, axis2 = STRUCTURE, y = n)) + geom_stratum())$data[[1]] %>%
+  filter(x == 1) %>%
+  select(stratum, y, ymin, ymax, count) %>%
+  mutate(stratum = factor(stratum, levels = c("Cluster 1", "Cluster 2", "Cluster 3", "Cluster 4"))) %>%
+  arrange(stratum)
+
+dapc_stratum_labels <- paste(dapc_stratum$stratum, "(", dapc_stratum$count, ")")
+
+structure_stratum <- ggplot_build(ggplot(flows, aes(axis1 = DAPC, axis2 = STRUCTURE, y = n)) + geom_stratum())$data[[1]] %>%
+  filter(x == 2) %>%
+  select(stratum, y, ymin, ymax, count) %>%
+  mutate(stratum = factor(stratum, levels = c("K1", "K2", "K3"))) %>%
+  arrange(stratum)
+
+structure_stratum_labels <- paste(structure_stratum$stratum, "(", structure_stratum$count, ")")
+
+## CREATE PLOT############
+
+p2 <- ggplot(flows, aes(axis1 = DAPC, axis2 = STRUCTURE, y = n)) + #put DAPC first (on left) as more clusters
+  
+  #ADD ALLUVIAL PLOT
+  
+  geom_alluvium(aes(fill = DAPC)) +  #colour code by DAPC cluster
+
+  #ADD DAPC STRATA
+  
+  #dapc boxes shifted left
+  geom_rect(
+    data = dapc_stratum,
+    aes(xmin = 0.45, xmax = 0.95, ymin = ymin, ymax = ymax),
+    inherit.aes = FALSE,
+    fill = c("#D81B60", "#1E88E5", "#FFC107", "#004D40"),
+    colour = "black"
+  ) +
+  
+  #label dapc boxes
+  geom_text(
+    data = dapc_stratum,
+    aes(x = 0.70, y = y, label = dapc_stratum_labels),
+    inherit.aes = FALSE, 
+    size = 10
+    ) +
+
+  #ADD STRUCTURE STRATA
+  
+  #structure boxes shifted right
+  geom_rect(
+    data = structure_stratum,
+    aes(xmin = 2.10, xmax = 2.50, ymin = ymin, ymax = ymax),
+    inherit.aes = FALSE,
+    fill = c("#D81B60", "#1E88E5", "#FFC107"),
+    colour = "black"
+  ) +
+  
+  #label structure boxes
+  geom_text(
+    data = structure_stratum,
+    aes(x = 2.30, y = y, label = structure_stratum_labels),
+    inherit.aes = FALSE,
+    size = 10
+  ) +
+  
+  #LABEL PLOT
+  
+  scale_x_continuous(breaks = c(0.70, 2.30), labels = c("DAPC", "STRUCTURE"))+ #stratum axis labels
+  
+  ylab("Number of Cultivars")+ #y axis title
+  
+  scale_fill_manual(values = c("#D81B60", "#1E88E5", "#FFC107", "#004D40"))+ #custom colours
+
+  theme(panel.grid.major = element_blank(), #remove major grid lines
+        panel.grid.minor = element_blank(), #remove minor grid lines
+        axis.line = element_line(), #add lines to axes
+        axis.text.x = element_text(size = 40), #larger x axis text
+        axis.title.x = element_blank(), #remove x axis title for clarity
+        axis.text.y = element_text(size = 40), #larger y axis text 
+        axis.title.y = element_text(size = 40), #larger y axis title
+        legend.position = "none",     #remove legend
+  )
+
+ggsave(filename = "DAPC_STRUCTURE_comparison_output/alluvial_plot.pdf", p2, width = 15, height = 10)
+```
+
